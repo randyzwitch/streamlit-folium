@@ -448,3 +448,44 @@ def test_locate_control_error(page: Page):
     expect(page.get_by_text('"code":1')).to_be_visible()
     # The last known location is kept (still empty here)
     expect(page.get_by_text('"last_located":NULL')).to_be_visible()
+
+
+def test_dynamic_drill_down(page: Page):
+    page.get_by_role("link", name="dynamic drill down").click()
+    page.get_by_role("link", name="dynamic drill down").click()
+
+    expect(page).to_have_title("streamlit-folium documentation: Dynamic Drill Down")
+
+    frame = page.frame_locator('iframe[title="streamlit_folium\\.st_folium"]')
+    shapes = frame.locator("path.leaflet-interactive")
+    # 50 states and the District of Columbia, greyed out and in color
+    expect(shapes).to_have_count(51 + 51, timeout=20_000)
+
+    # Mark the page inside the iframe, to check that the map is never re-created
+    frame.locator("body").evaluate("() => { window.notReloaded = true }")
+
+    # Colorado has 64 counties
+    shapes.nth(51 + 5).click()
+    expect(page.get_by_role("button", name="Colorado")).to_be_visible()
+    expect(shapes).to_have_count(51 + 64)
+
+    # El Paso County has 167 census tracts
+    shapes.nth(51 + 21).click()
+    expect(page.get_by_role("button", name="El Paso County")).to_be_visible()
+    expect(shapes).to_have_count(51 + 64 + 167)
+
+    page.get_by_role("button", name="Colorado").click()
+    expect(shapes).to_have_count(51 + 64)
+
+    page.get_by_role("button", name="United States").click()
+    expect(shapes).to_have_count(51 + 51)
+
+    # Reset goes back to the initial view, also if only the zoom has changed
+    frame.get_by_role("button", name="Zoom in").click()
+    page.wait_for_timeout(500)
+    zoom = frame.locator("body").evaluate("() => window.map.getZoom()")
+    page.get_by_role("button", name="Reset").click()
+    page.wait_for_timeout(2000)
+    assert frame.locator("body").evaluate("() => window.map.getZoom()") < zoom
+
+    assert frame.locator("body").evaluate("() => window.notReloaded")
