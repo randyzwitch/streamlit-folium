@@ -19,9 +19,10 @@ conda install -c conda-forge streamlit-folium
 
 ## Usage
 
-Currently, there are two functions defined:
+Currently, there are three functions defined:
 
 - `st_folium()`: a bi-directional Component, taking a Folium/Branca object and plotting to the Streamlit app. Upon mount/interaction with the Streamlit app, `st_folium()` returns a Dict with selected information including the bounding box and items clicked on
+- `st_drill_down()`: displays a choropleth map that zooms in to the regions you click on, for example from states to counties, without re-rendering the map. It takes a list with one GeoDataFrame per level
 -  `folium_static()`: takes a `folium.Map`, `folium.Figure`, or `branca.element.Figure` object and displays it in a Streamlit app using the `_repr_html()` representation created in Folium. This function should be a strict subset the of functionality of the newer `st_folium()` function, but is great for testing to ensure you have the correct Folium syntax.
 
 ## Example

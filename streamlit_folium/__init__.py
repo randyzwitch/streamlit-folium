@@ -16,6 +16,8 @@ import streamlit as st
 import streamlit.components.v1 as components
 from jinja2 import UndefinedError
 
+from streamlit_folium.drill_down import st_drill_down  # noqa: F401
+
 # Create a _RELEASE constant. We'll set this to False while we're developing
 # the component, and True when we're ready to package and distribute it.
 _RELEASE = True
