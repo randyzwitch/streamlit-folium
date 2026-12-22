@@ -1,5 +1,7 @@
 from textwrap import dedent
 
+import pytest
+
 
 def test_map():
     import folium
@@ -104,6 +106,41 @@ def test_dual_map():
 
     assert "var map_div = L.map(" in map_str
     assert "var map_div2 = L.map(" in map_str
+
+
+@pytest.mark.parametrize("layer", ["timestamped_geojson_string", "topojson"])
+def test_layer_without_bounds(monkeypatch, layer):
+    import json
+
+    import folium
+    from folium.plugins import TimestampedGeoJson
+
+    import streamlit_folium as sf
+
+    monkeypatch.setattr(sf, "_component_func", lambda **kwargs: kwargs["default"])
+
+    m = folium.Map()
+    if layer == "topojson":
+        # "transform" is optional in the TopoJSON specification
+        topology = {
+            "type": "Topology",
+            "objects": {
+                "data": {
+                    "type": "GeometryCollection",
+                    "geometries": [{"type": "Polygon", "arcs": [[0]]}],
+                }
+            },
+            "arcs": [[[0, 0], [1, 0], [1, 1], [0, 0]]],
+        }
+        folium.TopoJson(topology, "objects.data").add_to(m)
+    else:
+        data = {"type": "FeatureCollection", "features": []}
+        TimestampedGeoJson(json.dumps(data)).add_to(m)
+
+    assert sf.st_folium(m)["bounds"] == {
+        "_southWest": {"lat": None, "lng": None},
+        "_northEast": {"lat": None, "lng": None},
+    }
 
 
 def test_vector_grid():

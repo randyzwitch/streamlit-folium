@@ -340,7 +340,8 @@ def st_folium(
 
     try:
         bounds = folium_map.get_bounds()
-    except AttributeError:
+    except (AttributeError, KeyError, ValueError):
+        # folium cannot compute the bounds of every layer that it can render
         bounds = [[None, None], [None, None]]
 
     _defaults = {
