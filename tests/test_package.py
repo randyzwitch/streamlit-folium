@@ -1,5 +1,7 @@
 from textwrap import dedent
 
+import pytest
+
 
 def test_map():
     import folium
@@ -77,6 +79,39 @@ def test_map_id():
     map = folium.Map()
     leaflet = _get_map_string(map)
     assert "var map_div = L.map(" in leaflet
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ("tiles_2020", "tiles_2021"),
+        ("maps/streets-v2/", "maps/satellite/"),
+        ("station_1", "station_2"),
+    ],
+)
+def test_key_differs_for_different_maps(first, second):
+    from streamlit_folium import generate_js_hash
+
+    js = 'L.tileLayer("https://example.com/{}/x.png")'
+    assert generate_js_hash(js.format(first)) != generate_js_hash(js.format(second))
+
+
+@pytest.mark.parametrize(
+    "js",
+    [
+        "var html_{} = 1;",
+        'L.tileLayer("https://earthengine.googleapis.com/v1/projects/'
+        'earthengine-legacy/maps/{}-{}/tiles/{{z}}/{{x}}/{{y}}")',
+        '<table id="T_{:.5}"><th id="T_{:.5}_level0">',
+    ],
+    ids=["folium", "earth_engine", "pandas_styler"],
+)
+def test_key_ignores_generated_ids(js):
+    from streamlit_folium import generate_js_hash
+
+    first, second = js.format("0a" * 16, "1b" * 16), js.format("2c" * 16, "3d" * 16)
+    assert first != second
+    assert generate_js_hash(first) == generate_js_hash(second)
 
 
 def test_feature_group():
