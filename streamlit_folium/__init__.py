@@ -6,7 +6,7 @@ import os
 import re
 import warnings
 from textwrap import dedent
-from typing import Callable, Iterable
+from typing import Callable, Iterable, Sequence
 
 import branca
 import folium
@@ -15,8 +15,6 @@ import folium.plugins
 import streamlit as st
 import streamlit.components.v1 as components
 from jinja2 import UndefinedError
-
-from streamlit_folium.drill_down import st_drill_down  # noqa: F401
 
 # Create a _RELEASE constant. We'll set this to False while we're developing
 # the component, and True when we're ready to package and distribute it.
@@ -233,6 +231,7 @@ def st_folium(
     render: bool = True,
     on_change: Callable | None = None,
     wrap_longitude: bool = False,
+    bounds: Sequence[Sequence[float]] | None = None,
 ):
     """Display a Folium object in Streamlit, returning data as user interacts
     with app.
@@ -289,6 +288,11 @@ def st_folium(
         If True, normalize longitude values to be within -180 to 180 degrees.
         This is useful when panning around the world causes longitude values to
         exceed the standard bounds.
+    bounds: list of list of float or None
+        The area to show, as [[south, west], [north, east]]. NOTE that if this is
+        changed, it will *not* reload the map, but fly to the new area. If you also
+        change `feature_group_to_add`, put its shapes in a `folium.map.CustomPane`
+        to keep them sharp while the map is moving.
     Returns
     -------
     dict
@@ -341,9 +345,9 @@ def st_folium(
         }
 
     try:
-        bounds = folium_map.get_bounds()
+        map_bounds = folium_map.get_bounds()
     except AttributeError:
-        bounds = [[None, None], [None, None]]
+        map_bounds = [[None, None], [None, None]]
 
     _defaults = {
         "last_clicked": None,
@@ -353,7 +357,7 @@ def st_folium(
         "last_object_clicked_popup": None,
         "all_drawings": None,
         "last_active_drawing": None,
-        "bounds": bounds_to_dict(bounds),
+        "bounds": bounds_to_dict(map_bounds),
         "zoom": folium_map.options.get("zoom")
         if hasattr(folium_map, "options")
         else {},
@@ -470,6 +474,7 @@ def st_folium(
         js_links=js_links,
         on_change=_on_change,
         wrap_longitude=wrap_longitude,
+        bounds=bounds,
     )
 
 

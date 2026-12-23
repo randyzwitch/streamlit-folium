@@ -454,38 +454,66 @@ def test_dynamic_drill_down(page: Page):
     page.get_by_role("link", name="dynamic drill down").click()
     page.get_by_role("link", name="dynamic drill down").click()
 
-    expect(page).to_have_title("streamlit-folium documentation: Dynamic Drill Down")
+    # Importing geopandas can take a while the first time
+    expect(page).to_have_title(
+        "streamlit-folium documentation: Dynamic Drill Down", timeout=20_000
+    )
 
     frame = page.frame_locator('iframe[title="streamlit_folium\\.st_folium"]')
     shapes = frame.locator("path.leaflet-interactive")
-    # 50 states and the District of Columbia, greyed out and in color
-    expect(shapes).to_have_count(51 + 51, timeout=20_000)
+    # 50 states and the District of Columbia
+    expect(shapes).to_have_count(51, timeout=20_000)
 
     # Mark the page inside the iframe, to check that the map is never re-created
-    frame.locator("body").evaluate("() => { window.notReloaded = true }")
+    body = frame.locator("body")
+    body.evaluate("() => { window.notReloaded = true }")
+    start_zoom = body.evaluate("() => window.map.getZoom()")
 
     # Colorado has 64 counties
+    shapes.nth(5).click()
+    expect(page.get_by_role("button", name="Colorado")).to_be_visible()
+    expect(shapes).to_have_count(64)
+    page.wait_for_timeout(1000)
+    assert body.evaluate("() => window.map.getZoom()") > start_zoom
+
+    # El Paso County has 167 census tracts. The click must also work if the map moves
+    # before the mouse is released.
+    shapes.nth(21).hover()
+    page.mouse.down()
+    body.evaluate("() => { window.map.panBy([300, 0], { animate: false }) }")
+    page.mouse.up()
+    expect(page.get_by_role("button", name="El Paso County")).to_be_visible()
+    expect(shapes).to_have_count(167)
+
+    page.get_by_role("button", name="Colorado").click()
+    expect(shapes).to_have_count(64)
+
+    page.get_by_role("button", name="Reset").click()
+    expect(shapes).to_have_count(51)
+    page.wait_for_timeout(1000)
+    assert body.evaluate("() => window.map.getZoom()") == start_zoom
+
+    # Reset also goes back if only the zoom has changed
+    frame.get_by_role("button", name="Zoom in").click()
+    page.wait_for_timeout(1000)
+    assert body.evaluate("() => window.map.getZoom()") > start_zoom
+    page.get_by_role("button", name="Reset").click()
+    page.wait_for_timeout(2000)
+    assert body.evaluate("() => window.map.getZoom()") == start_zoom
+
+    assert body.evaluate("() => window.notReloaded")
+
+    # The second tab has its own selection, and also shows all the states in grey
+    page.get_by_role("tab", name="Customized").click()
+    expect(page.get_by_text("Compared to the U.S. median")).to_be_visible()
+    expect(shapes).to_have_count(51 + 51, timeout=20_000)
     shapes.nth(51 + 5).click()
     expect(page.get_by_role("button", name="Colorado")).to_be_visible()
     expect(shapes).to_have_count(51 + 64)
+    page.wait_for_timeout(1000)
 
-    # El Paso County has 167 census tracts
-    shapes.nth(51 + 21).click()
-    expect(page.get_by_role("button", name="El Paso County")).to_be_visible()
-    expect(shapes).to_have_count(51 + 64 + 167)
-
-    page.get_by_role("button", name="Colorado").click()
-    expect(shapes).to_have_count(51 + 64)
-
-    page.get_by_role("button", name="United States").click()
-    expect(shapes).to_have_count(51 + 51)
-
-    # Reset goes back to the initial view, also if only the zoom has changed
-    frame.get_by_role("button", name="Zoom in").click()
-    page.wait_for_timeout(500)
-    zoom = frame.locator("body").evaluate("() => window.map.getZoom()")
-    page.get_by_role("button", name="Reset").click()
-    page.wait_for_timeout(2000)
-    assert frame.locator("body").evaluate("() => window.map.getZoom()") < zoom
-
-    assert frame.locator("body").evaluate("() => window.notReloaded")
+    # Go straight to Kansas, which has 105 counties
+    shapes.nth(16).click()
+    expect(page.get_by_role("button", name="Kansas")).to_be_visible()
+    expect(page.get_by_role("button", name="Colorado")).to_have_count(0)
+    expect(shapes).to_have_count(51 + 105)
