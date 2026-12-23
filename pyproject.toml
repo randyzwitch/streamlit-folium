@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [build-system]
-requires = ["uv_build>=0.8.4,<0.9"]
+requires = ["uv_build>=0.13,<0.15"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
