@@ -119,6 +119,22 @@ def test_vector_grid():
     assert "var vector_grid_protobuf_div_1 = L.vectorGrid.protobuf(" in leaflet
 
 
+def test_center_default(monkeypatch):
+    import folium
+    from folium.plugins import DualMap
+
+    import streamlit_folium as sf
+
+    monkeypatch.setattr(sf, "_component_func", lambda **kwargs: kwargs["default"])
+
+    m = folium.Map(location=[45, -122])
+    assert sf.st_folium(m)["center"] == {"lat": 45, "lng": -122}
+    assert sf.st_folium(m, returned_objects=["center"]) == {
+        "center": {"lat": 45, "lng": -122}
+    }
+    assert sf.st_folium(DualMap())["center"] == {"lat": None, "lng": None}
+
+
 def test_last_object_clicked_count_default():
     import folium
 

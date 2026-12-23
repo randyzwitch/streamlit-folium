@@ -343,6 +343,9 @@ def st_folium(
     except AttributeError:
         bounds = [[None, None], [None, None]]
 
+    # DualMap has no location
+    lat, lng = getattr(folium_map, "location", [None, None])
+
     _defaults = {
         "last_clicked": None,
         "last_object_clicked": None,
@@ -355,6 +358,7 @@ def st_folium(
         "zoom": folium_map.options.get("zoom")
         if hasattr(folium_map, "options")
         else {},
+        "center": {"lat": lat, "lng": lng},
         "last_circle_radius": None,
         "last_circle_polygon": None,
         "selected_layers": None,
