@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import copy
 import hashlib
 import os
 import re
@@ -217,6 +218,42 @@ def _get_layer_control_string(
     return control_string
 
 
+def _snapshot_elements(*elements) -> Callable[[], None]:
+    """
+    Remember the attributes of the elements and of everything below them, and
+    return a function that restores them.
+
+    Generating the strings renames the objects and adds elements to them. Without
+    restoring, a map that is used again, e.g. from st.cache_resource, gives
+    different strings and so a new component key.
+    """
+    state = []
+    seen = set()
+    todo = list(elements)
+    while todo:
+        element = todo.pop()
+        if element in seen:
+            continue
+        seen.add(element)
+        attributes = {
+            # lists and dicts are changed in place, so copy them
+            name: copy.copy(value) if isinstance(value, (list, dict)) else value
+            for name, value in vars(element).items()
+        }
+        state.append((element, attributes))
+        todo.extend(element._children.values())
+        if isinstance(element, folium.plugins.DualMap):
+            todo.extend([element.m1, element.m2, element.m1.get_root()])
+        if isinstance(element, branca.element.Figure):
+            todo.extend([element.header, element.html, element.script])
+
+    def restore():
+        for element, attributes in state:
+            vars(element).update(attributes)
+
+    return restore
+
+
 def st_folium(
     fig: folium.MacroElement,
     key: str | None = None,
@@ -319,6 +356,16 @@ def st_folium(
 
     folium_map.render()
 
+    if isinstance(feature_group_to_add, folium.FeatureGroup):
+        feature_group_to_add = [feature_group_to_add]
+
+    # leave the caller's objects as they are now once the strings are generated
+    restore = _snapshot_elements(
+        folium_map.get_root(),
+        *(feature_group_to_add or []),
+        *([] if layer_control is None else [layer_control]),
+    )
+
     # we need to do this before _get_map_string, because
     # _get_map_string alters the folium structure
     html = _get_html(folium_map)
@@ -384,8 +431,6 @@ def st_folium(
     # on the frontend.
     feature_group_string = None
     if feature_group_to_add is not None:
-        if isinstance(feature_group_to_add, folium.FeatureGroup):
-            feature_group_to_add = [feature_group_to_add]
         feature_group_string = ""
         for idx, feature_group in enumerate(feature_group_to_add):
             feature_group_string += _get_feature_group_string(
@@ -449,6 +494,8 @@ def st_folium(
     js_links = list(dict.fromkeys(js_links))
 
     hash_key = generate_js_hash(leaflet, key, return_on_hover)
+
+    restore()
 
     def _on_change():
         if key is not None:
