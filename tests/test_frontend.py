@@ -450,7 +450,9 @@ def test_locate_control_error(page: Page):
     expect(page.get_by_text('"last_located":NULL')).to_be_visible()
 
 
-def test_zoom_zero(page: Page, tmp_path):
+@pytest.fixture
+def zoom_app(page: Page, tmp_path):
+    """Open an app that changes the zoom from 5 to 0 with a checkbox"""
     app = tmp_path / "app.py"
     app.write_text(
         """
@@ -466,7 +468,26 @@ st.write(f"current zoom: {out['zoom']}")
 
     with run_streamlit(str(app), "8700"):
         page.goto("localhost:8700")
-        frame = page.frame_locator('iframe[title="streamlit_folium\\.st_folium"]')
-        expect(frame.locator(".leaflet-control-zoom")).to_be_visible()
-        page.get_by_text("zoom out").click()
-        expect(page.get_by_text("current zoom: 0")).to_be_visible()
+        expect(page.get_by_text("current zoom: 5")).to_be_visible()
+        yield
+
+
+def test_zoom_zero(page: Page, zoom_app):
+    page.get_by_text("zoom out").click()
+    expect(page.get_by_text("current zoom: 0")).to_be_visible()
+
+
+def test_zoom_during_animation(page: Page, zoom_app):
+    # Leaflet ends a zoom animation with a timer of 250 ms. Let it take 2 s,
+    # so that the new zoom arrives before the end.
+    frame = page.frame_locator('iframe[title="streamlit_folium\\.st_folium"]')
+    frame.locator("body").evaluate(
+        """() => {
+            const setTimeout = window.setTimeout
+            window.setTimeout = (callback, delay) =>
+                setTimeout(callback, delay === 250 ? 2000 : delay)
+            window.map.setZoom(6)
+        }"""
+    )
+    page.get_by_text("zoom out").click()
+    expect(page.get_by_text("current zoom: 0")).to_be_visible()

@@ -532,7 +532,14 @@ async function onRender(event: Event) {
     }
 
     if (view_changed) {
-      window.map.setView(new_center, new_zoom)
+      if (window.map._animatingZoom) {
+        // Leaflet ignores setView() while a zoom animation runs
+        window.map.once("zoomend", () =>
+          window.map.setView(new_center, new_zoom, { animate: false })
+        )
+      } else {
+        window.map.setView(new_center, new_zoom)
+      }
     }
   }
 
