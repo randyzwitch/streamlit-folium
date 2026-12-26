@@ -514,7 +514,7 @@ async function onRender(event: Event) {
 
     var view_changed = false
     var new_zoom = window.map.getZoom()
-    if (zoom && zoom !== window.__GLOBAL_DATA__.last_zoom) {
+    if (zoom != null && zoom !== window.__GLOBAL_DATA__.last_zoom) {
       new_zoom = zoom
       window.__GLOBAL_DATA__.last_zoom = zoom
       view_changed = true
