@@ -514,7 +514,7 @@ async function onRender(event: Event) {
 
     var view_changed = false
     var new_zoom = window.map.getZoom()
-    if (zoom && zoom !== window.__GLOBAL_DATA__.last_zoom) {
+    if (zoom != null && zoom !== window.__GLOBAL_DATA__.last_zoom) {
       new_zoom = zoom
       window.__GLOBAL_DATA__.last_zoom = zoom
       view_changed = true
@@ -532,7 +532,14 @@ async function onRender(event: Event) {
     }
 
     if (view_changed) {
-      window.map.setView(new_center, new_zoom)
+      if (window.map._animatingZoom) {
+        // Leaflet ignores setView() while a zoom animation runs
+        window.map.once("zoomend", () =>
+          window.map.setView(new_center, new_zoom, { animate: false })
+        )
+      } else {
+        window.map.setView(new_center, new_zoom)
+      }
     }
   }
 
