@@ -451,7 +451,7 @@ def test_locate_control_error(page: Page):
 
 
 @pytest.fixture
-def zoom_app(page: Page, tmp_path):
+def _zoom_app(page: Page, tmp_path):
     """Open an app that changes the zoom from 5 to 0 with a checkbox"""
     app = tmp_path / "app.py"
     app.write_text(
@@ -472,12 +472,14 @@ st.write(f"current zoom: {out['zoom']}")
         yield
 
 
-def test_zoom_zero(page: Page, zoom_app):
+@pytest.mark.usefixtures("_zoom_app")
+def test_zoom_zero(page: Page):
     page.get_by_text("zoom out").click()
     expect(page.get_by_text("current zoom: 0")).to_be_visible()
 
 
-def test_zoom_during_animation(page: Page, zoom_app):
+@pytest.mark.usefixtures("_zoom_app")
+def test_zoom_during_animation(page: Page):
     # Leaflet ends a zoom animation with a timer of 250 ms. Let it take 2 s,
     # so that the new zoom arrives before the end.
     frame = page.frame_locator('iframe[title="streamlit_folium\\.st_folium"]')
