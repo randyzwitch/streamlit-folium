@@ -26,6 +26,7 @@ type GlobalData = {
   previous_data: any
   last_zoom: any
   last_center: any
+  last_bounds: any
   last_feature_group: any
   last_layer_control: any
   height: any
@@ -123,8 +124,25 @@ function onLocationError(e: any) {
   debouncedUpdateComponentValue(window.map)
 }
 
+// The last mousedown on a layer. If the map flies or its shapes change before the
+// mouse is released, the browser doesn't send the click to the layer.
+let pressed_layer: any = null
+
+function onLayerMouseDown(e: any) {
+  pressed_layer = e
+}
+
+function onMapMouseDown(e: any) {
+  // This runs after onLayerMouseDown, so only forget older events
+  if (pressed_layer && pressed_layer.originalEvent !== e.originalEvent) {
+    pressed_layer = null
+  }
+}
+
 function onMapClick(e: any) {
   const global_data = window.__GLOBAL_DATA__
+  // onLayerClick runs first, and clears this if the layer did get the click
+  if (pressed_layer) onLayerClick(pressed_layer)
   global_data.lat_lng_clicked = e.latlng
   debouncedUpdateComponentValue(window.map)
 }
@@ -190,6 +208,40 @@ function updateComponentValue(map: any) {
 
 function onMapMove(e: any) {
   debouncedUpdateComponentValue(window.map)
+}
+
+// Leaflet only redraws shapes when it lands, so during the flight they would look
+// blurry. To avoid that, go to the destination and back first, before the browser
+// paints. Only shapes in a custom pane are redrawn, the rest is background.
+function flyToBounds(map: any, bounds: any) {
+  const L = (window as any).L
+  const center = map.getCenter()
+  const zoom = map.getZoom()
+
+  const background: Array<any> = []
+  const foreground: Array<any> = []
+  map.eachLayer((layer: any) => {
+    if (layer instanceof L.Renderer && layer.options.pane !== "overlayPane") {
+      foreground.push(layer)
+    } else if (layer instanceof L.Renderer || layer instanceof L.GridLayer) {
+      background.push(layer)
+    }
+  })
+
+  if (foreground.length > 0) {
+    const pause = (layer: any) => map.off(layer.getEvents(), layer)
+    const resume = (layer: any) => map.on(layer.getEvents(), layer)
+
+    map.off("moveend", onMapMove)
+    background.forEach(pause)
+    map.fitBounds(bounds, { animate: false })
+    foreground.forEach(pause)
+    map.setView(center, zoom, { animate: false })
+    background.concat(foreground).forEach(resume)
+    map.on("moveend", onMapMove)
+  }
+
+  map.flyToBounds(bounds, { duration: 0.6 })
 }
 
 function extractContent(s: string) {
@@ -260,6 +312,7 @@ function addLayer(e: any) {
 
 function onLayerClick(e: any) {
   const global_data = window.__GLOBAL_DATA__
+  pressed_layer = null
   global_data.last_object_clicked = e.latlng || null
   global_data.last_object_clicked_count += 1
 
@@ -373,6 +426,7 @@ window.Streamlit = Streamlit;
 window.initComponent = (map: any, return_on_hover: boolean) => {
   const global_data = window.__GLOBAL_DATA__
   map.on("click", onMapClick)
+  map.on("mousedown", onMapMouseDown)
   map.on("moveend", onMapMove)
   map.on("locationfound", onLocationFound)
   map.on("locationerror", onLocationError)
@@ -435,6 +489,7 @@ async function onRender(event: Event) {
   const layer_control: string = data.args["layer_control"]
   const pixelated: boolean = data.args["pixelated"]
   const wrap_longitude: boolean = data.args["wrap_longitude"] ?? false
+  const bounds: any = data.args["bounds"]
 
   // load scripts
   const loadScripts = async () => {
@@ -500,6 +555,10 @@ async function onRender(event: Event) {
           if (!layer || typeof layer.on !== "function") continue
           layer.off("click", onLayerClick)
           layer.on("click", onLayerClick)
+          if (bounds) {
+            layer.off("mousedown", onLayerMouseDown)
+            layer.on("mousedown", onLayerMouseDown)
+          }
           if (return_on_hover) {
             layer.off("mouseover", onLayerClick)
             layer.on("mouseover", onLayerClick)
@@ -533,6 +592,16 @@ async function onRender(event: Event) {
 
     if (view_changed) {
       window.map.setView(new_center, new_zoom)
+    }
+
+    const last_bounds = window.__GLOBAL_DATA__.last_bounds
+    if (bounds && JSON.stringify(bounds) !== JSON.stringify(last_bounds)) {
+      window.__GLOBAL_DATA__.last_bounds = bounds
+      if (last_bounds) {
+        flyToBounds(window.map, bounds)
+      } else {
+        window.map.fitBounds(bounds, { animate: false })
+      }
     }
   }
 
@@ -569,6 +638,7 @@ async function onRender(event: Event) {
         previous_data: _default,
         last_zoom: null,
         last_center: null,
+        last_bounds: null,
         last_feature_group: null,
         last_layer_control: null,
         selected_layers: {},
