@@ -1,6 +1,6 @@
 [project]
 name = "streamlit-folium"
-version = "0.28.1"
+version = "0.29.0"
 description = "Render Folium objects in Streamlit"
 readme = "README.md"
 authors = [{ name = "Randy Zwitch", email = "rzwitch@gmail.com" }]
@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [build-system]
-requires = ["uv_build>=0.8.4,<0.9"]
+requires = ["uv_build>=0.13,<0.15"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]

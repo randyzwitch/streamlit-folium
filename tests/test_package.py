@@ -1,5 +1,7 @@
 from textwrap import dedent
 
+import pytest
+
 
 def test_map():
     import folium
@@ -79,6 +81,56 @@ def test_map_id():
     assert "var map_div = L.map(" in leaflet
 
 
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ("tiles_2020", "tiles_2021"),
+        ("maps/streets-v2/", "maps/satellite/"),
+        ("station_1", "station_2"),
+        ("T_850", "T_500"),
+    ],
+)
+def test_key_differs_for_different_maps(first, second):
+    from streamlit_folium import generate_js_hash
+
+    js = 'L.tileLayer("https://example.com/{}/x.png")'
+    assert generate_js_hash(js.format(first)) != generate_js_hash(js.format(second))
+
+
+@pytest.mark.parametrize(
+    "js",
+    [
+        "var html_{} = 1;",
+        'L.tileLayer("https://earthengine.googleapis.com/v1/projects/'
+        'earthengine-legacy/maps/{}-{}/tiles/{{z}}/{{x}}/{{y}}")',
+    ],
+    ids=["folium", "earth_engine"],
+)
+def test_key_ignores_generated_ids(js):
+    from streamlit_folium import generate_js_hash
+
+    first, second = js.format("0a" * 16, "1b" * 16), js.format("2c" * 16, "3d" * 16)
+    assert first != second
+    assert generate_js_hash(first) == generate_js_hash(second)
+
+
+@pytest.mark.parametrize("uuid_len", [5, 8])
+def test_key_ignores_styler_table_id(uuid_len):
+    import folium
+    import pandas as pd
+    from pandas.io.formats.style import Styler
+
+    from streamlit_folium import _get_map_string, generate_js_hash
+
+    def key():
+        table = Styler(pd.DataFrame({"a": [1]}), uuid_len=uuid_len).to_html()
+        fmap = folium.Map()
+        folium.Marker([0, 0], popup=folium.Popup(table)).add_to(fmap)
+        return generate_js_hash(_get_map_string(fmap))
+
+    assert key() == key()
+
+
 def test_feature_group():
     import folium
 
@@ -106,6 +158,41 @@ def test_dual_map():
     assert "var map_div2 = L.map(" in map_str
 
 
+@pytest.mark.parametrize("layer", ["timestamped_geojson_string", "topojson"])
+def test_layer_without_bounds(monkeypatch, layer):
+    import json
+
+    import folium
+    from folium.plugins import TimestampedGeoJson
+
+    import streamlit_folium as sf
+
+    monkeypatch.setattr(sf, "_component_func", lambda **kwargs: kwargs["default"])
+
+    m = folium.Map()
+    if layer == "topojson":
+        # "transform" is optional in the TopoJSON specification
+        topology = {
+            "type": "Topology",
+            "objects": {
+                "data": {
+                    "type": "GeometryCollection",
+                    "geometries": [{"type": "Polygon", "arcs": [[0]]}],
+                }
+            },
+            "arcs": [[[0, 0], [1, 0], [1, 1], [0, 0]]],
+        }
+        folium.TopoJson(topology, "objects.data").add_to(m)
+    else:
+        data = {"type": "FeatureCollection", "features": []}
+        TimestampedGeoJson(json.dumps(data)).add_to(m)
+
+    assert sf.st_folium(m)["bounds"] == {
+        "_southWest": {"lat": None, "lng": None},
+        "_northEast": {"lat": None, "lng": None},
+    }
+
+
 def test_vector_grid():
     import folium
     from folium.plugins import VectorGridProtobuf
@@ -117,6 +204,22 @@ def test_vector_grid():
     VectorGridProtobuf(url, "test").add_to(m)
     leaflet = _get_map_string(m)
     assert "var vector_grid_protobuf_div_1 = L.vectorGrid.protobuf(" in leaflet
+
+
+def test_center_default(monkeypatch):
+    import folium
+    from folium.plugins import DualMap
+
+    import streamlit_folium as sf
+
+    monkeypatch.setattr(sf, "_component_func", lambda **kwargs: kwargs["default"])
+
+    m = folium.Map(location=[45, -122])
+    assert sf.st_folium(m)["center"] == {"lat": 45, "lng": -122}
+    assert sf.st_folium(m, returned_objects=["center"]) == {
+        "center": {"lat": 45, "lng": -122}
+    }
+    assert sf.st_folium(DualMap())["center"] == {"lat": None, "lng": None}
 
 
 def test_last_object_clicked_count_default():
