@@ -34,11 +34,11 @@ def _after_test(page: Page, request):
 
 
 @contextmanager
-def run_streamlit():
-    """Run the streamlit app at examples/streamlit_app.py on port 8599"""
+def run_streamlit(app="examples/streamlit_app.py", port=PORT):
+    """Run a streamlit app, by default examples/streamlit_app.py"""
     import subprocess
 
-    if LOCAL_TEST:
+    if LOCAL_TEST and port == PORT:
         try:
             yield 1
         finally:
@@ -48,9 +48,9 @@ def run_streamlit():
             [
                 "streamlit",
                 "run",
-                "examples/streamlit_app.py",
+                app,
                 "--server.port",
-                PORT,
+                port,
                 "--server.headless",
                 "true",
             ]
@@ -448,3 +448,48 @@ def test_locate_control_error(page: Page):
     expect(page.get_by_text('"code":1')).to_be_visible()
     # The last known location is kept (still empty here)
     expect(page.get_by_text('"last_located":NULL')).to_be_visible()
+
+
+@pytest.fixture
+def _zoom_app(page: Page, tmp_path):
+    """Open an app that changes the zoom from 5 to 0 with a checkbox"""
+    app = tmp_path / "app.py"
+    app.write_text(
+        """
+import folium
+import streamlit as st
+from streamlit_folium import st_folium
+
+zoom = 0 if st.checkbox("zoom out") else 5
+out = st_folium(folium.Map(), zoom=zoom, key="map")
+st.write(f"current zoom: {out['zoom']}")
+"""
+    )
+
+    with run_streamlit(str(app), "8700"):
+        page.goto("localhost:8700")
+        expect(page.get_by_text("current zoom: 5")).to_be_visible()
+        yield
+
+
+@pytest.mark.usefixtures("_zoom_app")
+def test_zoom_zero(page: Page):
+    page.get_by_text("zoom out").click()
+    expect(page.get_by_text("current zoom: 0")).to_be_visible()
+
+
+@pytest.mark.usefixtures("_zoom_app")
+def test_zoom_during_animation(page: Page):
+    # Leaflet ends a zoom animation with a timer of 250 ms. Let it take 2 s,
+    # so that the new zoom arrives before the end.
+    frame = page.frame_locator('iframe[title="streamlit_folium\\.st_folium"]')
+    frame.locator("body").evaluate(
+        """() => {
+            const setTimeout = window.setTimeout
+            window.setTimeout = (callback, delay) =>
+                setTimeout(callback, delay === 250 ? 2000 : delay)
+            window.map.setZoom(6)
+        }"""
+    )
+    page.get_by_text("zoom out").click()
+    expect(page.get_by_text("current zoom: 0")).to_be_visible()
