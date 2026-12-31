@@ -308,3 +308,29 @@ def test_geojson_fill_pattern():
     assert "var stripe_pattern_div_1 = new L.StripePattern(" in leaflet
     assert '"fillPattern": stripe_pattern_div_1' in leaflet
     assert "{{" not in leaflet
+
+
+@pytest.mark.parametrize("dual", [False, True])
+def test_same_map_object_twice(monkeypatch, dual):
+    import folium
+    import folium.plugins
+
+    import streamlit_folium as sf
+
+    calls = []
+    monkeypatch.setattr(sf, "_component_func", lambda **kwargs: calls.append(kwargs))
+
+    m = folium.plugins.DualMap() if dual else folium.Map()
+    folium.Marker([0, 0]).add_to(m)
+    feature_group = folium.FeatureGroup()
+    folium.Marker([1, 1]).add_to(feature_group)
+    layer_control = folium.LayerControl()
+
+    for _ in range(3):
+        sf.st_folium(m, feature_group_to_add=feature_group, layer_control=layer_control)
+
+    first = calls[0]
+    for later in calls[1:]:
+        for name in ("key", "script", "header", "html", "feature_group"):
+            assert later[name] == first[name], name
+        assert later["layer_control"] == first["layer_control"]
